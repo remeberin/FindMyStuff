@@ -7,7 +7,16 @@ production traffic is allowed.
 ## Required before production
 
 1. Apply `supabase/migrations/20261108170000_secure_findmystuff_data.sql`.
-2. Deploy `supabase/functions/server/index.tsx`.
+2. Deploy the Edge Function whose name matches the frontend endpoint:
+
+   ```bash
+   npx supabase functions deploy make-server-1f83fbc0 --project-ref YOUR_PROJECT_REF
+   ```
+
+   Its source lives in
+   `supabase/functions/make-server-1f83fbc0/index.tsx`. Do not deploy it under
+   a different function name, because the frontend calls
+   `/functions/v1/make-server-1f83fbc0`.
 3. Set the Edge Function secret `ALLOWED_ORIGINS` to a comma-separated list of
    exact production origins, including `https://` and excluding trailing
    slashes. Localhost and Figma-hosted previews are handled separately.
