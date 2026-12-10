@@ -14,7 +14,7 @@ production traffic is allowed.
    ```
 
    Its source lives in
-   `supabase/functions/make-server-1f83fbc0/index.tsx`. Do not deploy it under
+   `supabase/functions/make-server-1f83fbc0/index.ts`. Do not deploy it under
    a different function name, because the frontend calls
    `/functions/v1/make-server-1f83fbc0`.
    The GitHub Actions workflow deploys this function automatically after
