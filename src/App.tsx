@@ -282,10 +282,12 @@ type Item = {
   name: string
   category: string
   location: string
-  time: string
+  time?: string
   image: string
   private: boolean
   color: string
+  createdAt?: string
+  updatedAt?: string
 }
 
 type SavedReport = Item & {
@@ -295,6 +297,8 @@ type SavedReport = Item & {
   ownerId: string
   ownerName: string
   createdAt: string
+  updatedAt?: string
+  contactPhone?: string
 }
 
 type Account = {
@@ -371,6 +375,50 @@ function authErrorMessage(
   return `Pendaftaran gagal (${code || "auth_error"}): ${error.message}`
 }
 
+const plainTextPattern = /^[\p{L}\p{N} ]+$/u
+const personNamePattern = /^[\p{L} ]+$/u
+const phonePattern = /^\d{10,15}$/
+
+function keepPlainText(event: FormEvent<HTMLInputElement>) {
+  event.currentTarget.value = event.currentTarget.value.replace(
+    /[^\p{L}\p{N} ]/gu,
+    "",
+  )
+}
+
+function keepPersonName(event: FormEvent<HTMLInputElement>) {
+  event.currentTarget.value = event.currentTarget.value.replace(
+    /[^\p{L} ]/gu,
+    "",
+  )
+}
+
+function keepDigits(event: FormEvent<HTMLInputElement>) {
+  event.currentTarget.value = event.currentTarget.value.replace(/\D/g, "")
+}
+
+function relativeReportTime(item: Item, now: number) {
+  const timestamp = item.updatedAt || item.createdAt
+  if (!timestamp) return item.time || "Baru saja"
+  const elapsedSeconds = Math.max(
+    0,
+    Math.floor((now - new Date(timestamp).getTime()) / 1000),
+  )
+  const prefix = item.updatedAt ? "Diperbarui" : "Diunggah"
+  if (elapsedSeconds < 60) return `${prefix} baru saja`
+  const formatter = new Intl.RelativeTimeFormat("id", { numeric: "always" })
+  if (elapsedSeconds < 3600)
+    return `${prefix} ${formatter.format(-Math.floor(elapsedSeconds / 60), "minute")}`
+  if (elapsedSeconds < 86400)
+    return `${prefix} ${formatter.format(-Math.floor(elapsedSeconds / 3600), "hour")}`
+  if (elapsedSeconds < 2592000)
+    return `${prefix} ${formatter.format(-Math.floor(elapsedSeconds / 86400), "day")}`
+  return `${prefix} ${new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(timestamp))}`
+}
+
 const items: Item[] = []
 
 const categories = [
@@ -383,10 +431,12 @@ const categories = [
 
 function ItemCard({
   item,
+  now,
   onClaim,
   onChat,
 }: {
   item: Item
+  now: number
   onClaim: (name: string) => void
   onChat: (name: string) => void
 }) {
@@ -424,7 +474,7 @@ function ItemCard({
         </div>
         <div className="meta">
           <Icon name="clock" size={16} />
-          <span>{item.time}</span>
+          <span>{relativeReportTime(item, now)}</span>
         </div>
         <div className="card-actions">
           <button className="chat-link" onClick={() => onChat(item.name)}>
@@ -459,6 +509,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<Account | null>(null)
   const [editingReport, setEditingReport] = useState<SavedReport | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [currentTime, setCurrentTime] = useState(() => Date.now())
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false)
   const [captchaToken, setCaptchaToken] = useState("")
   const [captchaKey, setCaptchaKey] = useState(0)
@@ -513,6 +564,11 @@ export default function App() {
       // Notifikasi tetap tersedia selama halaman ini terbuka.
     }
   }, [notifications])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 30000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     setCaptchaToken("")
@@ -706,7 +762,7 @@ export default function App() {
         .trim()
         .toLowerCase()
       const password = String(formData.get("password") || "")
-      if (TURNSTILE_SITE_KEY && !captchaToken) {
+      if (authMode === "register" && TURNSTILE_SITE_KEY && !captchaToken) {
         showNotice("Selesaikan pemeriksaan keamanan terlebih dahulu.")
         return
       }
@@ -726,6 +782,14 @@ export default function App() {
       try {
         if (authMode === "register") {
           const name = String(formData.get("name") || "").trim()
+          if (
+            name.length < 2 ||
+            name.length > 80 ||
+            !personNamePattern.test(name)
+          ) {
+            showNotice("Nama hanya boleh berisi huruf dan spasi.")
+            return
+          }
           const { data, error } = await supabase.auth.signUp({
             email,
             password,
@@ -756,7 +820,6 @@ export default function App() {
           const { error } = await supabase.auth.signInWithPassword({
             email,
             password,
-            options: { captchaToken },
           })
           if (error) {
             showNotice(authErrorMessage(error, "login"))
@@ -791,11 +854,24 @@ export default function App() {
         return
       }
       const name = String(formData.get("itemName") || "").trim()
+      const location = String(formData.get("location") || "").trim()
+      const contactPhone = String(formData.get("contactPhone") || "").trim()
+      if (!plainTextPattern.test(name) || !plainTextPattern.test(location)) {
+        showNotice(
+          "Nama barang dan lokasi hanya boleh berisi huruf, angka, dan spasi.",
+        )
+        return
+      }
+      if (reportType === "found" && !phonePattern.test(contactPhone)) {
+        showNotice("Nomor telepon harus berisi 10–15 angka.")
+        return
+      }
       const reportData = {
         type: reportType,
         name,
         category: String(formData.get("category") || "Aksesori"),
-        location: String(formData.get("location") || "").trim(),
+        location,
+        contactPhone: reportType === "found" ? contactPhone : undefined,
         image:
           formData.get("private") === "on"
             ? uploadedFile?.publicPreview
@@ -848,6 +924,20 @@ export default function App() {
       )
       setEditingReport(null)
     } else if (currentModal === "claim") {
+      const itemDetails = String(formData.get("itemName") || "").trim()
+      const ownershipProof = String(formData.get("location") || "").trim()
+      const contactPhone = String(formData.get("contactPhone") || "").trim()
+      if (
+        !plainTextPattern.test(itemDetails) ||
+        !plainTextPattern.test(ownershipProof)
+      ) {
+        showNotice("Isian hanya boleh berisi huruf, angka, dan spasi.")
+        return
+      }
+      if (!phonePattern.test(contactPhone)) {
+        showNotice("Nomor telepon harus berisi 10–15 angka.")
+        return
+      }
       addNotification(
         "Klaim sedang diverifikasi",
         `Klaim untuk ${selectedItem} berhasil dikirim.`,
@@ -1168,6 +1258,7 @@ export default function App() {
                   <ItemCard
                     key={item.id ?? `${item.name}-${item.time}`}
                     item={item}
+                    now={currentTime}
                     onClaim={openClaim}
                     onChat={openChat}
                   />
@@ -1341,6 +1432,7 @@ export default function App() {
                     <ItemCard
                       key={item.id ?? `${item.name}-${item.time}`}
                       item={item}
+                      now={currentTime}
                       onClaim={openClaim}
                       onChat={openChat}
                     />
@@ -1681,6 +1773,10 @@ export default function App() {
                           name="name"
                           required
                           type="text"
+                          minLength={2}
+                          maxLength={80}
+                          pattern="[\p{L} ]+"
+                          onInput={keepPersonName}
                           autoComplete="name"
                           placeholder="Masukkan nama lengkap"
                         />
@@ -1730,7 +1826,9 @@ export default function App() {
                     />
                     {captchaStatus === "missing" && (
                       <div className="captcha-warning">
-                        VITE_TURNSTILE_SITE_KEY belum dipasang di Vercel.
+                        Pemeriksaan keamanan untuk pendaftaran dan kirim ulang
+                        email belum tersedia. Login akun lama tetap dapat
+                        digunakan.
                       </div>
                     )}
                     {captchaStatus === "error" && (
@@ -1765,8 +1863,8 @@ export default function App() {
                       type="submit"
                       disabled={
                         isAuthSubmitting ||
-                        captchaStatus !== "verified" ||
-                        !captchaToken
+                        (authMode === "register" &&
+                          (captchaStatus !== "verified" || !captchaToken))
                       }
                     >
                       {isAuthSubmitting
@@ -1850,6 +1948,10 @@ export default function App() {
                       name="itemName"
                       defaultValue={modal === "edit" ? editingReport?.name : ""}
                       required
+                      minLength={2}
+                      maxLength={120}
+                      pattern="[\p{L}\p{N} ]+"
+                      onInput={keepPlainText}
                       placeholder={
                         modal === "claim"
                           ? "Contoh: ada goresan kecil di bagian..."
@@ -1886,29 +1988,42 @@ export default function App() {
                         modal === "edit" ? editingReport?.location : ""
                       }
                       required
+                      minLength={2}
+                      maxLength={160}
+                      pattern="[\p{L}\p{N} ]+"
+                      onInput={keepPlainText}
                       placeholder={
                         modal === "claim"
-                          ? "Contoh: nomor seri atau detail nota"
+                          ? "Contoh: ciri rahasia atau bukti pembelian"
                           : "Nama tempat atau area"
                       }
                     />
                   </label>
                   {(modal === "claim" || reportType === "found") && (
                     <label>
-                      Nomor kepemilikan / nomor seri
+                      Nomor telepon
                       <input
+                        name="contactPhone"
                         required
-                        inputMode="text"
+                        type="tel"
+                        inputMode="numeric"
+                        minLength={10}
+                        maxLength={15}
+                        pattern="[0-9]{10,15}"
+                        onInput={keepDigits}
+                        defaultValue={
+                          modal === "edit" ? editingReport?.contactPhone : ""
+                        }
                         placeholder={
                           modal === "claim"
-                            ? "Masukkan nomor yang tercantum pada bukti milikmu"
-                            : "Contoh: IMEI, nomor seri, atau kode unik barang"
+                            ? "Nomor yang dapat dihubungi"
+                            : "Contoh: 081234567890"
                         }
                       />
                       <small className="field-help">
                         {modal === "claim"
-                          ? "Nomor akan dicocokkan dengan data rahasia dari pelapor."
-                          : "Nomor ini disimpan secara rahasia dan digunakan untuk mencocokkan klaim pemilik."}
+                          ? "Nomor hanya digunakan untuk menghubungi pengaju klaim."
+                          : "Nomor disimpan secara privat dan tidak ditampilkan di laporan publik."}
                       </small>
                     </label>
                   )}
@@ -1965,8 +2080,8 @@ export default function App() {
                   <div className="modal-note">
                     <Icon name="shield" size={17} />
                     <span>
-                      Nomor kepemilikan dan data sensitif tidak ditampilkan ke
-                      publik. Data hanya digunakan untuk mencocokkan verifikasi.
+                      Nomor telepon dan data sensitif tidak ditampilkan ke
+                      publik. Data hanya digunakan untuk proses verifikasi.
                     </span>
                   </div>
                   <Button className="full-button" type="submit">

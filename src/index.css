@@ -106,7 +106,7 @@ a { color: inherit; text-decoration: none; }
 .item-image .private-image { filter: blur(12px); transform: scale(1.1); }
 .category-tag { position: absolute; top: 11px; left: 11px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.92); font-size: 10px; font-weight: 800; color: var(--green); }
 .report-type-tag { position: absolute; top: 11px; right: 11px; padding: 6px 10px; border-radius: 999px; color: var(--white); background: var(--green); font-size: 10px; font-weight: 800; }
-.report-type-tag.lost { color: var(--ink); background: var(--lime); }
+.report-type-tag.lost { color: var(--white); background: #c43d3d; }
 .blur-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 8px 11px; color: var(--white); border-radius: 8px; background: rgba(22,40,33,.7); font-size: 10px; font-weight: 700; backdrop-filter: blur(5px); }
 .item-content { padding: 16px 11px 12px; }
 .item-name { font: 800 16px 'Manrope', sans-serif; margin-bottom: 13px; }

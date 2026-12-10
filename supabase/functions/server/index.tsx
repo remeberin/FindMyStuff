@@ -39,11 +39,14 @@ type Report = {
   ownerId: string
   ownerName: string
   createdAt: string
+  updatedAt?: string
+  contactPhone?: string
 }
 
 type ReportInput = Pick<Report, "type" | "name" | "category" | "location" | "private" | "color"> & {
   image: string
   originalImage?: string
+  contactPhone?: string
 }
 
 app.use("*", logger(console.log))
@@ -166,14 +169,18 @@ function parseReportInput(body: Record<string, unknown>): ReportInput | null {
   const name = cleanText(body.name, 120)
   const category = cleanText(body.category, 50)
   const location = cleanText(body.location, 160)
+  const contactPhone = cleanText(body.contactPhone, 15)
   const image = typeof body.image === "string" ? body.image : ""
   const originalImage =
     typeof body.originalImage === "string" ? body.originalImage : undefined
   if (
     !type ||
     !name ||
+    !/^[\p{L}\p{N} ]+$/u.test(name) ||
     !allowedCategories.has(category) ||
     !location ||
+    !/^[\p{L}\p{N} ]+$/u.test(location) ||
+    (type === "found" && !/^\d{10,15}$/.test(contactPhone)) ||
     !image ||
     image.length > 2_500_000 ||
     (originalImage && originalImage.length > 2_500_000)
@@ -188,6 +195,7 @@ function parseReportInput(body: Record<string, unknown>): ReportInput | null {
     originalImage,
     private: body.private === true,
     color: "mint",
+    contactPhone: type === "found" ? contactPhone : undefined,
   }
 }
 
@@ -288,6 +296,7 @@ function safeReport(
     imageType: _imageType,
     ownerId,
     ownerName,
+    contactPhone,
     ...safeReport
   } = report
   const canManage = Boolean(
@@ -298,6 +307,7 @@ function safeReport(
     image,
     ownerId: canManage ? ownerId : "",
     ownerName: canManage ? ownerName : "Pelapor",
+    contactPhone: canManage ? contactPhone : undefined,
   }
 }
 
@@ -382,6 +392,7 @@ app.post(`${prefix}/reports`, async (c) => {
       user.email?.split("@")[0] ||
       "Pengguna",
     createdAt: new Date().toISOString(),
+    contactPhone: input.contactPhone,
   }
   try {
     await kv.set(`${reportPrefix}${report.id}`, report)
@@ -410,7 +421,11 @@ app.put(`${prefix}/reports/:id`, async (c) => {
         { error: "Hanya moderator yang dapat mengubah status." },
         403,
       )
-    const report: Report = { ...existing, status: body.status }
+    const report: Report = {
+      ...existing,
+      status: body.status,
+      updatedAt: new Date().toISOString(),
+    }
     await kv.set(key, report)
     await audit("report.status_changed", user.id, report.id)
     return c.json({ report: await publicReport(report, user) })
@@ -441,6 +456,8 @@ app.put(`${prefix}/reports/:id`, async (c) => {
     category: input.category,
     location: input.location,
     private: input.private,
+    contactPhone: input.contactPhone,
+    updatedAt: new Date().toISOString(),
     ...storedImages,
   }
   await kv.set(key, report)
