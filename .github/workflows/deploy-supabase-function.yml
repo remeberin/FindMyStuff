@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "supabase/functions/make-server-1f83fbc0/**"
+      - "supabase/migrations/**"
       - ".github/workflows/deploy-supabase-function.yml"
   workflow_dispatch:
 
@@ -28,14 +29,23 @@ jobs:
         with:
           version: latest
 
-      - name: Deploy function
+      - name: Deploy backend
         id: deploy
         shell: bash
         run: |
           set +e
-          supabase functions deploy make-server-1f83fbc0 \
-            --project-ref mdcsxfctehzrrzqvmhzl \
-            --yes > deploy.log 2>&1
+          {
+            supabase secrets set \
+              ALLOWED_ORIGINS=https://find-my-stuff-self.vercel.app \
+              --remote=mdcsxfctehzrrzqvmhzl \
+              --yes &&
+            supabase db push \
+              --remote=mdcsxfctehzrrzqvmhzl \
+              --yes &&
+            supabase functions deploy make-server-1f83fbc0 \
+              --remote=mdcsxfctehzrrzqvmhzl \
+              --yes
+          } > deploy.log 2>&1
           status=$?
           cat deploy.log
           echo "status=$status" >> "$GITHUB_OUTPUT"
