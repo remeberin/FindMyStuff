@@ -34,7 +34,8 @@ jobs:
         run: |
           set +e
           supabase functions deploy make-server-1f83fbc0 \
-            --project-ref mdcsxfctehzrrzqvmhzl > deploy.log 2>&1
+            --project-ref mdcsxfctehzrrzqvmhzl \
+            --yes > deploy.log 2>&1
           status=$?
           cat deploy.log
           echo "status=$status" >> "$GITHUB_OUTPUT"
