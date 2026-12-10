@@ -17,6 +17,8 @@ production traffic is allowed.
    `supabase/functions/make-server-1f83fbc0/index.tsx`. Do not deploy it under
    a different function name, because the frontend calls
    `/functions/v1/make-server-1f83fbc0`.
+   The GitHub Actions workflow deploys this function automatically after
+   backend changes when the repository secret `SUPABASE_ACCESS_TOKEN` is set.
 3. Set the Edge Function secret `ALLOWED_ORIGINS` to a comma-separated list of
    exact production origins, including `https://` and excluding trailing
    slashes. Localhost and Figma-hosted previews are handled separately.
