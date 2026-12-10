@@ -39,8 +39,12 @@ jobs:
               ALLOWED_ORIGINS=https://find-my-stuff-self.vercel.app \
               --remote=mdcsxfctehzrrzqvmhzl \
               --yes &&
+            supabase migration fetch \
+              --remote=mdcsxfctehzrrzqvmhzl \
+              --yes &&
             supabase db push \
               --remote=mdcsxfctehzrrzqvmhzl \
+              --include-all \
               --yes &&
             supabase functions deploy make-server-1f83fbc0 \
               --remote=mdcsxfctehzrrzqvmhzl \
